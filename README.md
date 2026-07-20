@@ -17,7 +17,7 @@
 - 🌍 **Same-account, cross-account, and cross-Region.** `peer_owner_id` targets a peer account, `peer_region` targets a peer Region — both **peering attributes**, not a provider `region` variable. The module declares no `region` input.
 - ✅ **Auto-accept where it is legal.** `auto_accept = true` (the default) brings a same-account, same-Region peering up **ACTIVE** in one apply. Variable validation **forbids** inline auto-accept for cross-account / cross-Region peerings — those require the explicit, auditable `accepter` object on `aws.peer`.
 - 🔒 **DNS resolution OFF by default.** Cross-VPC private DNS resolution is a deliberate, two-sided opt-in via `requester_options` / `accepter_options` — never silently enabled.
-- 🛣️ **Routes live elsewhere — on purpose.** This module owns the peering only. Route-table entries pointing the peer CIDR at `peering_connection_id` are added by `tf-mod-aws-vpc` on **both** sides, keeping route management in one place and this module's blast radius to the peering itself.
+- 🛣️ **Routes live elsewhere — on purpose.** This module owns the peering only. Route-table entries pointing the peer CIDR at `peering_connection_id` are added by `terraform-aws-vpc` on **both** sides, keeping route management in one place and this module's blast radius to the peering itself.
 - 🏷️ **Tags on the taggable resources.** `var.tags` flows to the connection and the accepter and merges with provider `default_tags`; the merged set is surfaced as `tags_all`. (The options resources are not taggable.)
 
 > 💡 **Why it matters:** A peering relationship is genuinely **two-sided** — a requester and an accepter that may live in different accounts or Regions. Modeling both sides (plus their DNS options) in one composite means a complete, auditable relationship is described in a single call, instead of being scattered across two root modules where one half can silently drift.
@@ -38,15 +38,15 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-vpc-peering` sits in the **networking** layer. It consumes `vpc_id` from a requester `tf-mod-aws-vpc` and `peer_vpc_id` from a peer `tf-mod-aws-vpc` (which may be in another account or Region), and emits the `peering_connection_id` that the same VPC modules consume as a **route target** on both sides.
+`terraform-aws-vpc-peering` sits in the **networking** layer. It consumes `vpc_id` from a requester `terraform-aws-vpc` and `peer_vpc_id` from a peer `terraform-aws-vpc` (which may be in another account or Region), and emits the `peering_connection_id` that the same VPC modules consume as a **route target** on both sides.
 
 ```mermaid
 flowchart LR
- vpcA["tf-mod-aws-vpc<br/>(requester)<br/>vpc_id"]
- vpcB["tf-mod-aws-vpc<br/>(accepter / peer)<br/>peer_vpc_id"]
- peer["tf-mod-aws-vpc-peering<br/>(connection + accepter + options)"]
- routeA["tf-mod-aws-vpc<br/>route → peer CIDR"]
- routeB["tf-mod-aws-vpc<br/>route → peer CIDR"]
+ vpcA["terraform-aws-vpc<br/>(requester)<br/>vpc_id"]
+ vpcB["terraform-aws-vpc<br/>(accepter / peer)<br/>peer_vpc_id"]
+ peer["terraform-aws-vpc-peering<br/>(connection + accepter + options)"]
+ routeA["terraform-aws-vpc<br/>route → peer CIDR"]
+ routeB["terraform-aws-vpc<br/>route → peer CIDR"]
 
  vpcA -->|"vpc_id"| peer
  vpcB -->|"peer_vpc_id"| peer
@@ -62,7 +62,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
- subgraph mod["tf-mod-aws-vpc-peering"]
+ subgraph mod["terraform-aws-vpc-peering"]
  direction TB
  conn["aws_vpc_peering_connection.this<br/>(keystone — requester side)<br/>provider = aws"]
  acc["aws_vpc_peering_connection_accepter.this<br/>for_each = accepter ? 1: 0<br/>provider = aws.peer"]
@@ -134,11 +134,11 @@ Least-privilege actions, split by **which side's principal** holds them. For a s
 
 - **No service-linked role** is required for VPC peering.
 - **No account opt-in** is required.
-- **Both VPCs must exist** and have **non-overlapping CIDR blocks.** Overlapping CIDRs make the peering created but **unroutable** — AWS will not let you add the conflicting routes. Wire `vpc_id` (requester) and `peer_vpc_id` (accepter) from the respective `tf-mod-aws-vpc` modules.
+- **Both VPCs must exist** and have **non-overlapping CIDR blocks.** Overlapping CIDRs make the peering created but **unroutable** — AWS will not let you add the conflicting routes. Wire `vpc_id` (requester) and `peer_vpc_id` (accepter) from the respective `terraform-aws-vpc` modules.
 - **Cross-account:** the accepter account must accept the request. Supply the `accepter` object on an `aws.peer` provider that `assume_role`s into the peer account (auto-accept), or accept out-of-band. Inline `auto_accept` is **rejected** by AWS across accounts.
 - **Cross-Region:** auto-accept is **not** available. The accepter side must run on a provider alias configured for the **peer Region**; set `peer_region` and supply `accepter`. Cross-Region peerings also have limitations — jumbo frames are not supported and a few EC2 features (e.g. some instance-metadata behaviors) differ from same-Region peerings.
 - **DNS resolution** across the peering requires the option enabled on **both** sides (`requester_options` *and* `accepter_options`), and both VPCs must have **DNS hostnames + DNS support** enabled on the VPC itself.
-- **Routes are not created here.** Without `aws_route` entries on both sides (added via `tf-mod-aws-vpc`) the peering passes **no traffic**, even when `ACTIVE`.
+- **Routes are not created here.** Without `aws_route` entries on both sides (added via `terraform-aws-vpc`) the peering passes **no traffic**, even when `ACTIVE`.
 - **Quotas** (per [Amazon VPC quotas → Peering connections](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html#vpc-limits-peering)):
  - **50 active** VPC peering connections per VPC by default (adjustable up to **125** via Service Quotas).
  - **25 outstanding** peering connection requests at a time.
@@ -150,7 +150,7 @@ Least-privilege actions, split by **which side's principal** holds them. For a s
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-vpc-peering/
+terraform-aws-vpc-peering/
 ├── providers.tf # required_providers (aws >= 6.0, < 7.0); configuration_aliases [aws, aws.peer]; no provider block
 ├── variables.tf # name → vpc_id → peer_vpc_id → peer_owner_id → peer_region → auto_accept → accepter → *_options → tags → timeouts
 ├── main.tf # connection.this (aws) + accepter.this (aws.peer) + options.requester (aws) + options.accepter (aws.peer)
@@ -167,7 +167,7 @@ Smallest working call — a same-account, same-Region peering between two VPCs, 
 
 ```hcl
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws } # both sides, one provider
 
   name        = "casey-app-to-data"
@@ -181,7 +181,7 @@ module "peering" {
   }
 }
 
-# Then add routes on BOTH sides via tf-mod-aws-vpc, targeting:
+# Then add routes on BOTH sides via terraform-aws-vpc, targeting:
 # module.peering.peering_connection_id
 ```
 
@@ -193,8 +193,8 @@ module "peering" {
 
 | Input | Type | Source module |
 |---|---|---|
-| `vpc_id` | `string` (requester VPC id) | `tf-mod-aws-vpc` |
-| `peer_vpc_id` | `string` (accepter VPC id) | `tf-mod-aws-vpc` (peer) |
+| `vpc_id` | `string` (requester VPC id) | `terraform-aws-vpc` |
+| `peer_vpc_id` | `string` (accepter VPC id) | `terraform-aws-vpc` (peer) |
 | `peer_owner_id` | `string` (12-digit account id, cross-account) | peer account |
 | `peer_region` | `string` (Region code, cross-Region) | peer VPC's Region |
 
@@ -204,8 +204,8 @@ module "peering" {
 
 | Output | Description | Consumed by |
 |---|---|---|
-| `id` | Peering connection id (`pcx-…`) | `tf-mod-aws-vpc` route inputs (route target) |
-| `peering_connection_id` | Alias of `id` — wire into `aws_route.vpc_peering_connection_id` on **both** sides | `tf-mod-aws-vpc` route inputs |
+| `id` | Peering connection id (`pcx-…`) | `terraform-aws-vpc` route inputs (route target) |
+| `peering_connection_id` | Alias of `id` — wire into `aws_route.vpc_peering_connection_id` on **both** sides | `terraform-aws-vpc` route inputs |
 | `arn` | Connection ARN `arn:<partition>:ec2:<region>:<account>:vpc-peering-connection/<id>` (composed; the resource exports none) | IAM / SCP / tag-policy references |
 | `accept_status` | Status (`active`, `pending-acceptance`, …) | wiring checks before relying on routes |
 | `requester_vpc_id` / `accepter_vpc_id` | Both VPC ids | route / CIDR design |
@@ -222,7 +222,7 @@ module "peering" {
 
 ```hcl
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws }
 
   name        = "casey-app-to-data"
@@ -243,7 +243,7 @@ provider "aws" {
 }
 
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws }
 
   name        = "casey-shared-services" # applied as the Name tag; wins over any Name key in var.tags
@@ -265,7 +265,7 @@ module "peering" {
 
 ```hcl
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws }
 
   name        = "casey-app-to-data"
@@ -284,7 +284,7 @@ module "peering" {
 
 ```hcl
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws }
 
   name        = "casey-app-to-data"
@@ -313,7 +313,7 @@ provider "aws" {
 }
 
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws.peer }
 
   name          = "casey-prod-to-partner"
@@ -338,7 +338,7 @@ provider "aws" {
 }
 
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws.peer }
 
   name        = "casey-lon-to-use1"
@@ -364,7 +364,7 @@ provider "aws" {
 }
 
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws.peer }
 
   name          = "casey-usw2-to-euc1-partner"
@@ -383,7 +383,7 @@ module "peering" {
 
 ```hcl
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws.peer }
 
   name          = "casey-staged-peering"
@@ -403,7 +403,7 @@ module "peering" {
 
 ```hcl
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws.peer }
 
   name          = "casey-tagged-accepter"
@@ -427,7 +427,7 @@ module "peering" {
 
 ```hcl
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws.peer }
 
   name          = "casey-cross-acct-dns"
@@ -449,7 +449,7 @@ module "peering" {
 
 ```hcl
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws.peer }
 
   name          = "casey-slow-accept"
@@ -472,7 +472,7 @@ module "peering" {
 # VPC resolve the other's public hostnames to PRIVATE IPs across the peering.
 # Justify this in your root module — it widens what the peer can see by name.
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws }
 
   name        = "casey-dns-relaxed"
@@ -490,7 +490,7 @@ module "peering" {
 
 ```hcl
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws }
 
   name        = "casey-app-to-data"
@@ -520,7 +520,7 @@ resource "aws_route" "data_to_app" {
 ```hcl
 # Requester VPC
 module "vpc_app" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc?ref=v1.0.0"
   name   = "casey-app"
   cidr   = "10.10.0.0/16"
   #... subnets, route tables
@@ -528,7 +528,7 @@ module "vpc_app" {
 
 # Accepter VPC (non-overlapping CIDR — mandatory)
 module "vpc_data" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc?ref=v1.0.0"
   name   = "casey-data"
   cidr   = "10.20.0.0/16"
   #... subnets, route tables
@@ -536,7 +536,7 @@ module "vpc_data" {
 
 # The peering relationship (this module)
 module "peering" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-peering?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-peering?ref=v1.0.0"
   providers = { aws = aws, aws.peer = aws }
 
   name        = "casey-app-to-data"
@@ -610,13 +610,13 @@ resource "aws_route" "data_to_app" {
 
 - **ID format:** `id` is the peering connection id `pcx-0123456789abcdef0`. It is identical on both sides of the relationship, so `accepter_connection_id` equals `id` when the accepter is managed.
 - **ARN format:** `arn:<partition>:ec2:<region>:<account-id>:vpc-peering-connection/<pcx-id>`. The `aws_vpc_peering_connection` resource **does not export an `arn` attribute**, so the module **composes** it from the requester provider's `aws_partition` / `aws_region` / `aws_caller_identity` data sources — the ARN belongs to the requester side, which is where the default `aws` provider points.
-- **Force-new fields:** `vpc_id`, `peer_vpc_id`, `peer_owner_id`, and `peer_region` are all **force-new** — changing any of them destroys and recreates the connection (a new `pcx-` id), which **invalidates every route** that referenced the old id. Plan such changes alongside the route updates in `tf-mod-aws-vpc`.
+- **Force-new fields:** `vpc_id`, `peer_vpc_id`, `peer_owner_id`, and `peer_region` are all **force-new** — changing any of them destroys and recreates the connection (a new `pcx-` id), which **invalidates every route** that referenced the old id. Plan such changes alongside the route updates in `terraform-aws-vpc`.
 - **`auto_accept` is region/account-scoped.** Inline `auto_accept = true` is **only** legal for a same-account, same-Region peering; AWS errors otherwise. The module's variable validation enforces this before apply (it requires `auto_accept = false` whenever `peer_region` or `accepter` is set), so the failure surfaces at `plan` rather than mid-apply.
 - **Options are standalone, per-side, two-sided.** `allow_remote_vpc_dns_resolution` is set via `aws_vpc_peering_connection_options` — `requester` on `aws`, `accepter` on `aws.peer` — never inline on the connection. To resolve names in **both** directions you must set **both** options. The options resources `depends_on` the accepter so they only run once the peering is `ACTIVE`.
 - **`tags` ↔ `tags_all` ↔ `default_tags`:** `var.tags` flows to the connection and the accepter; `tags_all` is the provider-computed merge of resource tags over provider `default_tags`, with **resource tags winning** on key conflict. `default_tags` lives in the caller's provider block — **never** inside this module. The two `aws_vpc_peering_connection_options` resources are **not taggable**.
 - **`var.name` → `Name` tag.** A peering connection has no native name argument; `var.name`, when set, is merged in as the `Name` tag and **overrides** any `Name` key in `var.tags`.
 - **Eventual consistency.** A freshly created request sits in `pending-acceptance` until accepted; a cross-account/Region accept may take a few seconds to propagate before the options resources can modify it (hence the `depends_on`). Pending requests **expire after ~1 week** if never accepted.
-- **Destroy ordering.** The graph tears down the options and accepter resources before the connection. **Deleting either side deletes the connection** for both. Routes that reference the connection live in `tf-mod-aws-vpc` and should be removed (or will be orphaned/blackholed) when the peering is destroyed — there are **no ENI or NAT gateway** dependencies in this module.
+- **Destroy ordering.** The graph tears down the options and accepter resources before the connection. **Deleting either side deletes the connection** for both. Routes that reference the connection live in `terraform-aws-vpc` and should be removed (or will be orphaned/blackholed) when the peering is destroyed — there are **no ENI or NAT gateway** dependencies in this module.
 - **us-east-1 globals:** **N/A.** VPC peering is a regional EC2 resource with no `us-east-1` global-service constraint. `peer_region` selects the *peer's* Region as a peering attribute; the module never declares a `region` variable.
 
 ---
@@ -630,7 +630,7 @@ Secure-by-default posture and every opt-out, explicitly:
 | Cross-account acceptance | **Explicit** — no silent auto-accept across accounts; validation forbids inline `auto_accept` cross-account/Region | supply an `accepter` object on an `aws.peer` provider alias |
 | Remote DNS resolution | **OFF** on both sides | set `requester_options` / `accepter_options` with `allow_remote_vpc_dns_resolution = true` |
 | CIDR overlap | **Rejected by design** (documented prerequisite) | n/a — CIDRs must be non-overlapping |
-| Routing | **Not auto-created** (least-surprise; the peering is inert until you add routes) | add `aws_route` on both sides via `tf-mod-aws-vpc` |
+| Routing | **Not auto-created** (least-surprise; the peering is inert until you add routes) | add `aws_route` on both sides via `terraform-aws-vpc` |
 
 > VPC peering holds **no data at rest**, so encryption defaults are N/A — the secure posture here is **explicit, auditable acceptance** and **DNS resolution off** until deliberately enabled. Document each opt-out (especially Example 12's DNS relaxation) in your root module so reviewers can see what was loosened.
 
@@ -697,7 +697,7 @@ tags_all = { "DataClass" = "internal", "Environment" = "prod", "Name" = "casey-a
 | Cannot add routes; CIDR conflict | Requester and peer VPC CIDRs overlap | Peering requires non-overlapping CIDRs — re-IP one VPC |
 | DNS resolves to public IPs across the peering | DNS resolution not enabled on both sides, or VPC DNS support off | Set `requester_options` **and** `accepter_options`; enable DNS hostnames + support on both VPCs |
 | `AccessDenied: ec2:AcceptVpcPeeringConnection` | The `aws.peer` principal lacks accept rights in the peer account | Grant the accepter-side actions to the assumed role (Required IAM Permissions) |
-| Connection recreated unexpectedly | A force-new field (`vpc_id` / `peer_vpc_id` / `peer_owner_id` / `peer_region`) changed | Expected — new `pcx-` id; update the routes in `tf-mod-aws-vpc` to the new id |
+| Connection recreated unexpectedly | A force-new field (`vpc_id` / `peer_vpc_id` / `peer_owner_id` / `peer_region`) changed | Expected — new `pcx-` id; update the routes in `terraform-aws-vpc` to the new id |
 | Tag drift on every plan | A tag also set by provider `default_tags` with a different value | Let resource tags win, or remove the overlap from `default_tags` |
 | `OperationNotPermitted` on cross-Region create | Tried inline auto-accept across Regions | Cross-Region must use the `accepter` on a peer-Region provider alias |
 
@@ -711,7 +711,7 @@ tags_all = { "DataClass" = "internal", "Environment" = "prod", "Name" = "casey-a
 - [Update your route tables for a peering connection](https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-routing.html)
 - [Amazon VPC quotas → Peering connections](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html#vpc-limits-peering)
 - Terraform: [`aws_vpc_peering_connection`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_peering_connection) · [`aws_vpc_peering_connection_accepter`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_peering_connection_accepter) · [`aws_vpc_peering_connection_options`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_peering_connection_options)
-- Sibling modules: `tf-mod-aws-vpc`, `tf-mod-aws-security-group`, `tf-mod-aws-transit-gateway`, `tf-mod-aws-network-acl`
+- Sibling modules: `terraform-aws-vpc`, `terraform-aws-security-group`, `terraform-aws-transit-gateway`, `terraform-aws-network-acl`
 - Module internals: `SCOPE.md`
 
 ---

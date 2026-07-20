@@ -1,4 +1,4 @@
-# tf-mod-aws-vpc-peering — SCOPE
+# terraform-aws-vpc-peering — SCOPE
 
 Composite module for a VPC peering connection — same-account/same-Region,
 cross-Region, or cross-account. It owns the requester side, the optional
@@ -21,16 +21,16 @@ The module manages **all** of the following (allow-list):
 
 Referenced by `id`, never created here:
 
-- Requester VPC — `vpc_id` (from `tf-mod-aws-vpc`)
-- Accepter (peer) VPC — `peer_vpc_id` (from a `tf-mod-aws-vpc` in this or another account/Region)
-- Route table entries pointing at the peering connection — added by `tf-mod-aws-vpc` route inputs (consume `peering_connection_id`)
+- Requester VPC — `vpc_id` (from `terraform-aws-vpc`)
+- Accepter (peer) VPC — `peer_vpc_id` (from a `terraform-aws-vpc` in this or another account/Region)
+- Route table entries pointing at the peering connection — added by `terraform-aws-vpc` route inputs (consume `peering_connection_id`)
 
 ## Consumes
 
 | Input | Type | Source module |
 |---|---|---|
-| `vpc_id` | `string` (requester VPC id) | `tf-mod-aws-vpc` |
-| `peer_vpc_id` | `string` (accepter VPC id) | `tf-mod-aws-vpc` (peer) |
+| `vpc_id` | `string` (requester VPC id) | `terraform-aws-vpc` |
+| `peer_vpc_id` | `string` (accepter VPC id) | `terraform-aws-vpc` (peer) |
 | `peer_owner_id` | `string` (account id, cross-account) | peer account |
 | `peer_region` | `string` (Region, cross-Region) | peer VPC's Region |
 
@@ -84,7 +84,7 @@ service-linked role required.
   on both VPCs. Managed via the standalone `aws_vpc_peering_connection_options`
   resource per side (never inline on the connection).
 - **Routes** are not created here — without `aws_route` on both sides (via
-  `tf-mod-aws-vpc`) the peering passes no traffic even when ACTIVE.
+  `terraform-aws-vpc`) the peering passes no traffic even when ACTIVE.
 - **Quotas:** 50 active peering connections per VPC (soft, max 125); 25 outstanding
   requests; pending requests expire after ~1 week if never accepted.
 
@@ -92,7 +92,7 @@ service-linked role required.
 
 | Output | Description | Consumed by |
 |---|---|---|
-| `id` / `peering_connection_id` | Peering connection id | `tf-mod-aws-vpc` route inputs (route target) |
+| `id` / `peering_connection_id` | Peering connection id | `terraform-aws-vpc` route inputs (route target) |
 | `arn` | Peering connection ARN (`arn:aws:ec2:<region>:<account>:vpc-peering-connection/<id>`) | IAM/policy references |
 | `accept_status` | Connection status (`active` / `pending-acceptance`) | wiring checks |
 | `requester_vpc_id` / `accepter_vpc_id` | Both VPC ids | route/CIDR design |
@@ -106,7 +106,7 @@ service-linked role required.
   cross-Region you must use `aws_vpc_peering_connection_accepter` on a provider
   alias for the peer side; setting `auto_accept = true` in those cases errors.
 - **Routes live elsewhere.** This module does not add route table entries —
-  callers add `aws_route` (via `tf-mod-aws-vpc`) on **both** sides pointing the
+  callers add `aws_route` (via `terraform-aws-vpc`) on **both** sides pointing the
   peer CIDR at `peering_connection_id`; without routes the peering passes no
   traffic.
 - **DNS option is two-sided.** `allow_remote_vpc_dns_resolution` must be set on
@@ -125,7 +125,7 @@ service-linked role required.
 | Cross-account acceptance | explicit (no silent auto-accept across accounts) | provide accepter-side provider alias |
 | Remote DNS resolution | **off** unless explicitly enabled | `allow_remote_vpc_dns_resolution = true` |
 | CIDR overlap | rejected by design (documented prerequisite) | n/a — must be non-overlapping |
-| Routing | not auto-created (least-surprise) | add routes in `tf-mod-aws-vpc` |
+| Routing | not auto-created (least-surprise) | add routes in `terraform-aws-vpc` |
 
 ## Design decisions
 
